@@ -159,6 +159,29 @@ public class ClientService implements InitializingBean {
 		return mosClientProperties.getDetailBasePaths().stream().map(basePath -> new File(basePath.getPath(), pathname)).filter(File::exists).findFirst().orElse(null);
 	}
 	
+	/**
+	 * 找出某个文件实际所在的存储根
+	 * <p>
+	 * 多存储根时，分片可能落在任意一个根上；合并目标必须跟随分片所在根，
+	 * 否则会出现「分片在 rs1、合并写到 rs2」的跨盘问题（rs2 上父目录还没创建 → FileNotFoundException）。
+	 *
+	 * @param file 已存在的文件/目录
+	 * @return 所在存储根；找不到返回 null
+	 */
+	private String getBasePathOf(File file) {
+		if (file == null) {
+			return null;
+		}
+		String target = file.getAbsolutePath();
+		for (MosClientProperties.BasePath basePath : mosClientProperties.getDetailBasePaths()) {
+			String base = new File(basePath.getPath()).getAbsolutePath();
+			if (target.equals(base) || target.startsWith(base + File.separator)) {
+				return basePath.getPath();
+			}
+		}
+		return null;
+	}
+	
 	public MergeResult mergeFiles(MergeFileDto mergeFileDto) throws Exception {
 		log.info("合并：{} -> {}", mergeFileDto.getPath(), mergeFileDto.getDesPathname());
 		MergeResult mergeResult = new MergeResult();
@@ -177,16 +200,6 @@ public class ClientService implements InitializingBean {
 		
 		//获取存在的文件路径
 		File path = getFile(mergeFileDto.getPath());
-		File desFile = getFile(desPathname);
-		//文件头
-		byte[] fileHead = MosFileEncodeUtils.getFileHead(mergeFileDto.getDesPathname());
-		int offset = fileHead.length;
-		if (desFile != null && desFile.isFile()) {
-			//已经合并过
-			log.info("已经合并过该文件:{}", desFile);
-			FileUtils.deleteQuietly(desFile);
-		}
-		//未合并
 		Assert.state(path != null && path.isDirectory(), "合并路径不存在或不是文件夹：" + mergeFileDto.getPath());
 		long fileSize = 0;
 		List<File> srcFiles = new ArrayList<>();
@@ -200,13 +213,29 @@ public class ClientService implements InitializingBean {
 		for (File srcFile : srcFiles) {
 			fileSize += srcFile.length();
 		}
-		String avaliableBasePath = getAvaliableBasePath(fileSize);
-		long partSize = srcFiles.get(0).length();
-		
-		log.info("开始合并文件：{}", desPathname);
-		if (desFile == null) {
-			desFile = new File(avaliableBasePath, desPathname);
+
+		// 🔴 合并目标必须跟随分片所在存储根：多存储根时按权重重新随机会选到另一个盘，
+		//    （源 rs1 分片 / 目标 rs2 父目录未创建）。
+		String sourceBasePath = getBasePathOf(path);
+		String targetBasePath = sourceBasePath != null ? sourceBasePath : getAvaliableBasePath(fileSize);
+		File oldDesFile = getFile(desPathname);
+		if (oldDesFile != null && oldDesFile.isFile()) {
+			//已经合并过（可能落在别的存储根）：删掉旧副本，统一写到分片所在根
+			log.info("已经合并过该文件:{}，将重新合并到分片所在根 {}", oldDesFile, targetBasePath);
+			FileUtils.deleteQuietly(oldDesFile);
 		}
+		File desFile = new File(targetBasePath, desPathname);
+		File desParent = desFile.getParentFile();
+		if (desParent != null && !desParent.exists() && !desParent.mkdirs()) {
+			throw new IOException("创建合并目录失败：" + desParent);
+		}
+		long partSize = srcFiles.get(0).length();
+
+		//文件头
+		byte[] fileHead = MosFileEncodeUtils.getFileHead(mergeFileDto.getDesPathname());
+		int offset = fileHead.length;
+		log.info("开始合并文件：{}", desPathname);
+		log.info("合并目标根：{}（分片所在根={}）", targetBasePath, sourceBasePath);
 		mergeResult.setFile(desFile);
 		if (mergeFileDto.isEncode()) {
 			try (RandomAccessFile randomAccessFile = new RandomAccessFile(desFile, "rw")) {
