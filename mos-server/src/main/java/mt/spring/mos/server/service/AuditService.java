@@ -20,6 +20,7 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.text.DateFormat;
 import java.text.SimpleDateFormat;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
@@ -212,30 +213,44 @@ public class AuditService {
 		});
 	}
 	
+	/**
+	 * 时间格式化器缓存。
+	 * <p>
+	 * 这几个 record 方法在「每次响应 flush/close」时都会调用，是高频路径。
+	 * SimpleDateFormat 不是线程安全的，不能用 static 单例共享；每次 new 一个虽然线程安全，
+	 * 但在高 QPS 下会产生大量临时对象。这里用 ThreadLocal 缓存，每个线程复用自己的实例。
+	 */
+	private static final ThreadLocal<DateFormat> HOUR_FORMAT = ThreadLocal.withInitial(() -> new SimpleDateFormat("yyyyMMddHH"));
+	private static final ThreadLocal<DateFormat> DAY_FORMAT = ThreadLocal.withInitial(() -> new SimpleDateFormat("yyyyMMdd"));
+
 	public void readBytesRecord(long bucketId, long bytes) {
-		String hourKey = new SimpleDateFormat("yyyyMMddHH").format(new Date());
-		String dayKey = new SimpleDateFormat("yyyyMMdd").format(new Date());
+		Date now = new Date();
+		String hourKey = HOUR_FORMAT.get().format(now);
+		String dayKey = DAY_FORMAT.get().format(now);
 		hourReadBytesRecorder.recordHits(bucketId, hourKey, bytes);
 		dayReadBytesRecorder.recordHits(bucketId, dayKey, bytes);
 	}
 	
 	public void writeBytesRecord(long bucketId, long bytes) {
-		String hourKey = new SimpleDateFormat("yyyyMMddHH").format(new Date());
-		String dayKey = new SimpleDateFormat("yyyyMMdd").format(new Date());
+		Date now = new Date();
+		String hourKey = HOUR_FORMAT.get().format(now);
+		String dayKey = DAY_FORMAT.get().format(now);
 		hourWriteBytesRecorder.recordHits(bucketId, hourKey, bytes);
 		dayWriteBytesRecorder.recordHits(bucketId, dayKey, bytes);
 	}
 	
 	public void readRequestsRecord(long bucketId, long hits) {
-		String hourKey = new SimpleDateFormat("yyyyMMddHH").format(new Date());
-		String dayKey = new SimpleDateFormat("yyyyMMdd").format(new Date());
+		Date now = new Date();
+		String hourKey = HOUR_FORMAT.get().format(now);
+		String dayKey = DAY_FORMAT.get().format(now);
 		hourReadRequestsRecorder.recordHits(bucketId, hourKey, hits);
 		dayReadRequestsRecorder.recordHits(bucketId, dayKey, hits);
 	}
 	
 	public void writeRequestsRecord(long bucketId, long hits) {
-		String hourKey = new SimpleDateFormat("yyyyMMddHH").format(new Date());
-		String dayKey = new SimpleDateFormat("yyyyMMdd").format(new Date());
+		Date now = new Date();
+		String hourKey = HOUR_FORMAT.get().format(now);
+		String dayKey = DAY_FORMAT.get().format(now);
 		hourWriteRequestsRecorder.recordHits(bucketId, hourKey, hits);
 		dayWriteRequestsRecorder.recordHits(bucketId, dayKey, hits);
 	}

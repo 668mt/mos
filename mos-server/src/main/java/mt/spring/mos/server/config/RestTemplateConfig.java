@@ -61,6 +61,10 @@ public class RestTemplateConfig {
 			.setDefaultRequestConfig(requestConfig)
 			.setConnectionManager(connectionManager)
 			.disableRedirectHandling()
+			// 关闭自动重试：默认策略会重试 3 次，每次失败都要等满一次 socket 超时。
+			// 在回源链路丢包高的场景下，一次失败会把 Tomcat 线程占住十几秒并放大 3 倍，
+			// 200/500 个线程很快被拖光。改为快速失败 —— 失败就返回，由调用方决定是否重试。
+			.disableAutomaticRetries()
 			.build();
 	}
 	
