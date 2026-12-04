@@ -50,12 +50,7 @@ public class TomcatWebServerConfig {
 	@Value("${mos.server.tomcat.connection-timeout:20000}")
 	private int connectionTimeout;
 
-	/**
-	 * bean 名不能叫 {@code tomcatWebServerFactoryCustomizer} ——
-	 * Spring Boot 自带的 EmbeddedWebServerFactoryCustomizerAutoConfiguration 里
-	 * 已经有同名的 bean，重名会直接启动失败（overriding is disabled）。
-	 */
-	@Bean("mosTomcatWebServerFactoryCustomizer")
+	@Bean
 	public WebServerFactoryCustomizer<TomcatServletWebServerFactory> tomcatWebServerFactoryCustomizer() {
 		return factory -> {
 			factory.addConnectorCustomizers((Connector connector) -> {
