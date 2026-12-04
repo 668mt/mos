@@ -259,80 +259,45 @@ public class HttpClientServletUtils {
 	
 	public static void writeResponse(CloseableHttpResponse closeableHttpResponse, HttpServletRequest request, HttpServletResponse response, OutputStream outputStream, @Nullable Map<String, String> responseHeaders) throws Exception {
 		Header[] allHeaders = closeableHttpResponse.getHeaders();
-		boolean gzipRequest = isGzipRequest(request);
 		for (Header header : allHeaders) {
 			if (isIgnoreHeader(header.getName())) {
-				continue;
-			}
-			// 上游声明的 Content-Length 是「编码后」的长度。
-			// 当客户端要求 gzip 时，本方法会 handleGzipStream 解压上游响应，
-			// 实际写出的字节数与上游声明的长度对不上 —— 原样透传会让客户端
-			// 按错误的长度读取，表现为截断或一直等不到结束。
-			// 这里直接不设置该头，由容器在提交响应时自行计算（大响应自动用 chunked）。
-			// 注意：206 分片不需要跳过 —— 上游的 Content-Length 就是分片长度，
-			// 与实际写出的字节数一致，跳过了反而破坏 CDN 的 Range 语义。
-			if (isContentLengthHeader(header.getName()) && gzipRequest) {
 				continue;
 			}
 			response.setHeader(header.getName(), header.getValue());
 		}
 		response.setStatus(closeableHttpResponse.getCode());
 		if (responseHeaders != null) {
-			for (Map.Entry<String, String> responseHeader : responseHeaders.entrySet()) {
-				response.setHeader(responseHeader.getKey(), responseHeader.getValue());
+			for (Map.Entry<String, String> stringStringEntry : responseHeaders.entrySet()) {
+				response.setHeader(stringStringEntry.getKey(), stringStringEntry.getValue());
 			}
 		}
 		HttpEntity entity = closeableHttpResponse.getEntity();
 		if (entity != null) {
 			InputStream content = entity.getContent();
-			Exception primary = null;
 			try {
-				if (gzipRequest) {
+				if (isGzipRequest(request)) {
 					content = handleGzipStream(content);
 				}
 				if (response.getCharacterEncoding() == null) {
 					response.setCharacterEncoding("UTF-8");
 				}
+//				Header header = closeableHttpResponse.getFirstHeader("content-length");
+//				if (header == null && closeableHttpResponse.getHeaders("Transfer-Encoding") == null) {
+//					response.setHeader("Transfer-Encoding", "chunked");
+//				}
 				writeResponse(content, outputStream);
 				outputStream.flush();
-			} catch (Exception e) {
-				// 记录真正的首因（写下游 socket 失败 / 上游读失败），下面 close() 抛的
-				// 「Premature end of Content-Length」只是次生异常，不能让它覆盖首因。
-				primary = e;
-				throw e;
 			} finally {
 				if (content != null) {
-					try {
-						content.close();
-					} catch (Exception closeError) {
-						// 上游连接已断开时 close 会抛 ConnectionClosedException。
-						// 这不是首因，只记日志（保留原始异常链），否则真正的原因会被掩盖。
-						if (primary != null) {
-							primary.addSuppressed(closeError);
-						} else {
-							log.warn("关闭上游响应流失败: {}", closeError.getMessage());
-						}
-					}
+					content.close();
 				}
 				if (outputStream != null) {
-					try {
-						outputStream.close();
-					} catch (Exception closeError) {
-						if (primary != null) {
-							primary.addSuppressed(closeError);
-						} else {
-							log.warn("关闭下游输出流失败: {}", closeError.getMessage());
-						}
-					}
+					outputStream.close();
 				}
 			}
 		}
 	}
-
-	private static boolean isContentLengthHeader(String name) {
-		return "content-length".equalsIgnoreCase(name);
-	}
-
+	
 	public static InputStream handleGzipStream(InputStream in) throws Exception {
 		// Record bytes read during GZip initialization to allow to rewind the stream if
 		// needed
