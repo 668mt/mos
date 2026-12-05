@@ -208,7 +208,13 @@ public class HttpClientServletUtils {
 		MultiValueMap<String, String> formParams = getFormParams(request, queryParams);
 		if (requestHeaders != null) {
 			for (Map.Entry<String, String> stringStringEntry : requestHeaders.entrySet()) {
-				headers.set(stringStringEntry.getKey().toLowerCase(), stringStringEntry.getValue());
+				// HTTP header 名大小写不敏感，但 LinkedMultiValueMap 的 key 区分大小写。
+				// getRequestHeaders() 用的是浏览器发来的原始大小写（如 If-Modified-Since），
+				// 而这里传入的是小写 key，直接 set() 会产生两个并存的 key，导致覆盖失效。
+				// 所以先按大小写不敏感地移除已有的同名 header，再设置新值。
+				String lowerKey = stringStringEntry.getKey().toLowerCase();
+				headers.keySet().removeIf(k -> k.equalsIgnoreCase(lowerKey));
+				headers.set(lowerKey, stringStringEntry.getValue());
 			}
 		}
 		if (!formParams.isEmpty()) {
@@ -403,10 +409,13 @@ public class HttpClientServletUtils {
 	}
 	
 	public static void writeResponse(InputStream zin, OutputStream out) throws Exception {
-		byte[] bytes = new byte[8096];
+		byte[] bytes = new byte[65536];
 		int bytesRead;
 		while ((bytesRead = zin.read(bytes)) != -1) {
 			out.write(bytes, 0, bytesRead);
+			// 每块都刷出，避免数据滞留在缓冲区。
+			// 视频拖动（Range 请求）依赖小块数据及时到达，攒在缓冲里会导致播放器长时间拿不到数据而卡住。
+			out.flush();
 		}
 	}
 	

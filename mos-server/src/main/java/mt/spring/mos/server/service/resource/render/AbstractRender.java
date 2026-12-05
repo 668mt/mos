@@ -78,6 +78,17 @@ public abstract class AbstractRender implements ResourceRender {
 			requestHeaders.put("if-modified-since", "-1");
 			cacheControlService.clearNoCache(resource.getId(), content.isThumb());
 		}
+		// Range 请求必须剥掉 If-Modified-Since，否则后端会返回 304 且不给任何数据。
+		//
+		// RFC 7232 §3.2：If-Modified-Since 只对「无条件 GET」有意义，当请求包含 Range 时应当被忽略；
+		// RFC 7233 §3.1：含 Range 的 GET 应返回 206 Partial Content。
+		//
+		// 现象：视频拖动进度条时，浏览器因为已缓存文件头会自动带上 If-Modified-Since，
+		// 后端（Spring ResourceHttpRequestHandler）先判断该头并返回 304，浏览器拿不到新数据，视频卡住。
+		// 这里用 "-1" 覆盖掉（与上方 no-cache 逻辑同一做法），强制后端按 Range 返回 206。
+		if (request.getHeader("Range") != null) {
+			requestHeaders.put("if-modified-since", "-1");
+		}
 		OutputStream auditStream = auditService.createReadAuditStream(response.getOutputStream(), bucketId);
 		try {
 			HttpClientServletUtils.forward(httpClient, desUrl, request, response, auditStream, requestHeaders, responseHeaders);
