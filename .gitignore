@@ -9,3 +9,7 @@ bootstrap-dev.properties
 LOCAL_CREDENTIALS.md
 /deploy.md
 /work/
+.settings/
+.factorypath
+.classpath
+.project
