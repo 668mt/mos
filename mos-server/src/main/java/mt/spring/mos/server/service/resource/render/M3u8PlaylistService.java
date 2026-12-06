@@ -36,7 +36,7 @@ public class M3u8PlaylistService {
 	
 	@Cacheable(value = "m3u8Cache",
 		key = "#openId + ':' + #bucketName + ':' + #pathname + ':' + #expireSeconds",
-		condition = "#expireSeconds != null && #expireSeconds >= 7200")
+		condition = "#expireSeconds != null && #expireSeconds >= 172800")
 	public String render(Long openId, String bucketName, String pathname, String desUrl, Long expireSeconds) {
 		String m3u8 = httpRestTemplate.getForObject(desUrl, String.class);
 		Assert.notNull(m3u8, "资源访问错误：" + desUrl);
