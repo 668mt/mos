@@ -24,6 +24,8 @@ public class RedisCacheSupportImpl implements RedisCacheSupport {
 		configMap.put("statisticHourCache", config.entryTtl(Duration.ofHours(2)));
 		configMap.put("statisticDayCache", config.entryTtl(Duration.ofDays(1)));
 		configMap.put("resourceCache", config.entryTtl(Duration.ofDays(7)));
+		// m3u8 播放列表：缓存 1 小时，保证分片 URL 稳定；只缓存签名有效期 >= 2h 的请求
+		configMap.put("m3u8Cache", config.entryTtl(Duration.ofHours(1)));
 		return configMap;
 	}
 }
