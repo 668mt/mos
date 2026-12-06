@@ -93,7 +93,7 @@ public class ImageGallaryRender extends AbstractTemplateRender {
 					String url = "/mos/" + content.getBucket().getBucketName() + UrlEncodeUtils.encodePathname(pathname);
 					String thumbUrl = url + "?thumb=true";
 					if (finalMosSdk != null) {
-						String sign = finalMosSdk.getSign(pathname, 2, TimeUnit.HOURS);
+						String sign = finalMosSdk.getSign(pathname, 3, TimeUnit.DAYS);
 						url += "?sign=" + sign;
 						thumbUrl += "&sign=" + sign;
 					}
