@@ -15,6 +15,7 @@ import mt.spring.mos.server.entity.dto.AccessControlAddDto;
 import mt.spring.mos.server.entity.dto.AccessControlUpdateDto;
 import mt.spring.mos.server.entity.po.AccessControl;
 import mt.spring.mos.server.entity.po.Bucket;
+import mt.spring.mos.server.exception.SignException;
 import mt.utils.common.BeanUtils;
 import org.jetbrains.annotations.NotNull;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -76,7 +77,7 @@ public class AccessControlService extends BaseRepositoryImpl<AccessControl> {
 					//签名过期
 					SimpleDateFormat simpleDateFormat = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
 					String signDate = simpleDateFormat.format(new Date(signTime));
-					throw new IllegalStateException("签名已过期，签名时间：" + signDate + "，有效时间：" + expireSeconds + "秒");
+					throw new SignException("签名已过期，签名时间：" + signDate + "，有效时间：" + expireSeconds + "秒");
 				}
 			}
 			long openId = mosEncryptContent.getOpenId();
@@ -85,7 +86,7 @@ public class AccessControlService extends BaseRepositoryImpl<AccessControl> {
 				Long bucketId = accessControl.getBucketId();
 				Assert.state(bucket.getId().equals(bucketId), "bucket校验错误");
 				if (!bucketGrantService.hasPerms(accessControl, bucket, perms)) {
-					throw new IllegalStateException("没有权限访问");
+					throw new SignException("没有权限访问");
 				}
 			}
 			for (SignChecker signChecker : checkerList) {
@@ -93,12 +94,12 @@ public class AccessControlService extends BaseRepositoryImpl<AccessControl> {
 					return mosEncryptContent;
 				}
 			}
-			throw new IllegalStateException("签名验证失败");
-		} catch (IllegalStateException e) {
+			throw new SignException("签名验证失败");
+		} catch (SignException e) {
 			throw e;
 		} catch (Exception e) {
 			log.error(e.getMessage(), e);
-			throw new IllegalStateException("签名验证失败:" + e.getMessage(), e);
+			throw new SignException("签名验证失败:" + e.getMessage(), e);
 		}
 	}
 	

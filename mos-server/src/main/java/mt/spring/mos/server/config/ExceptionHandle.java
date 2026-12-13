@@ -4,6 +4,7 @@ import com.alibaba.fastjson.JSONObject;
 import lombok.extern.slf4j.Slf4j;
 import mt.common.entity.ResResult;
 import mt.spring.mos.server.exception.BizException;
+import mt.spring.mos.server.exception.SignException;
 import org.apache.catalina.connector.ClientAbortException;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.validation.BindException;
@@ -40,7 +41,12 @@ public class ExceptionHandle {
 		
 		ResResult resResult = new ResResult();
 		resResult.setStatus(ResResult.Status.error);
-		if (e instanceof BizException) {
+		if (e instanceof SignException) {
+			// 签名缺失/过期/无权限：必须返回 4xx，否则 CDN 和浏览器会把错误 JSON 当资源缓存
+			response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+			resResult.setMessage(e.getMessage());
+			log.warn("签名校验失败：{}", e.getMessage());
+		} else if (e instanceof BizException) {
 			resResult.setMessage(e.getMessage());
 			log.warn(e.getMessage());
 		} else if (e instanceof IllegalArgumentException || e instanceof IllegalStateException) {
